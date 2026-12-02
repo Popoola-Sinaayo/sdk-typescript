@@ -1458,6 +1458,28 @@ test("absent or unusable CODE-only results never complete", async (t) => {
   }
 });
 
+test("a review that finishes during the last backoff is read before the deadline", async (t) => {
+  const timeoutMs = 1_500;
+  let finishesAt;
+  const fixture = await server(t, (_, response) =>
+    json(
+      response,
+      200,
+      review(performance.now() < finishesAt ? "RUNNING" : "COMPLETED"),
+    ),
+  );
+  const client = new ProoflineClient({ baseUrl: fixture.baseUrl, token });
+  const started = performance.now();
+  finishesAt = started + 200;
+  const result = await client.waitForReview(orgId, reviewId, { timeoutMs });
+  assert.equal(result.status, "COMPLETED");
+  assert.equal(result.review.status, "COMPLETED");
+  assert.equal(fixture.calls.length, 2);
+  // The 5 s first backoff is cut short so the second read leaves a second
+  // before the deadline, instead of sleeping until the wait times out.
+  assert(fixture.calls[1].at - started < timeoutMs - 500);
+});
+
 test("the wait timeout includes an in-flight request and returns the retained review URL", async (t) => {
   let mode = "pending";
   const fixture = await server(t, (_, response) => {

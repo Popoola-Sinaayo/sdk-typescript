@@ -77,6 +77,10 @@ export interface WaitOptions {
   timeoutMs?: number;
 }
 
+// The wait wakes this long before its deadline to read the review once more,
+// so a review that finishes during the last backoff is not reported as late.
+const FINAL_READ_MS = 1_000;
+
 export class ProoflineClient extends Operations {
   readonly #transport: Transport;
   readonly mcp: McpClient;
@@ -278,8 +282,13 @@ export class ProoflineClient extends Operations {
                 : null
             : null,
         );
+      // With FINAL_READ_MS or less left, a read would likely be cut off by the
+      // deadline, so the wait sleeps it out as before.
+      const remaining = deadline - performance.now();
       await sleep(
-        Math.min(interval, Math.max(0, deadline - performance.now())),
+        remaining > FINAL_READ_MS
+          ? Math.min(interval, remaining - FINAL_READ_MS)
+          : Math.max(0, remaining),
       );
       interval = Math.min(interval * 2, 60_000);
     }

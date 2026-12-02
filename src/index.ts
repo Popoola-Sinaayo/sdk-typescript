@@ -282,7 +282,8 @@ export class ProoflineClient extends Operations {
                 : null
             : null,
         );
-      // With less than FINAL_READ_MS left, a read could not finish in time.
+      // With FINAL_READ_MS or less left, a read would likely be cut off by the
+      // deadline, so the wait sleeps it out as before.
       const remaining = deadline - performance.now();
       await sleep(
         remaining > FINAL_READ_MS
